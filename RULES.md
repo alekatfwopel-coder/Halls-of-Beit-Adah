@@ -67,11 +67,34 @@ At the Masons' Court, buy one hall that is for sale and put it on a plot. The pr
 
 When the water clock is full, finish the turn. Then, in order:
 
-1. **The throne.** Rank houses by influence. On a tie, whoever's influence changed most recently is ahead. Houses that have not moved yet rank in turn order. Pay the prizes below. Last place gets no prize and loses 2 glory as the scapegoat. You need at least 1 influence to win a prize, and glory never drops below 0.
+1. **The throne.** Rank houses by influence. On a tie, whoever's influence changed most recently is ahead. Houses that have not moved yet rank in turn order. Houses then claim edicts (below). Last place loses 2 glory as the scapegoat. Glory never drops below 0.
 2. **Halls score.** Every standing hall pays its owner its glory.
 3. **The winner is spent.** First place drops to 0 influence. Everyone else keeps theirs.
 4. **The Crypt opens.** The dead return to their owners' hands.
 5. **The sea takes a terrace.** Low at the first Tide, middle at the second. Halls and plots there are gone for good, and any courtiers inside go to the Crypt. Courtiers elsewhere stay where they are.
+
+### Edicts
+
+Shuffle the ten edicts and lay out three face up, or four with 4 players. Everyone can see them for the whole age.
+
+At the Tide, in throne order, each house with at least 1 influence claims a **different** edict and scores it at once. The first two houses claim, or the first three with 4 players. With 2 players both claim, and last place still loses 2 glory. You may claim an edict that pays you nothing, to keep it from a rival. Discard claimed edicts and refill the row after the Tide.
+
+| Edict | Pays |
+|---|---|
+| The Builder | 4 glory for each hall you own |
+| The Butcher | 2 glory for each courtier you have killed this game |
+| The Miser | 1 glory for each gold you hold, up to 8 |
+| The Armoury | 2 glory for each blade you hold, up to 6 |
+| The Crowd | 3 glory for each courtier you have in the halls |
+| The Reserve | 2 glory for each courtier in your hand |
+| The Doorkeeper | 4 glory for each hall where your courtier is the weakest |
+| The Host | 5 glory for each rival courtier in your halls |
+| The Mourner | 3 glory for each rival courtier in the Crypt |
+| The Insider | 4 glory for each Inner Court hall you have a courtier in |
+
+### Fixed prizes (the original scoring)
+
+To play without edicts, pay the throne prizes in this table instead. Last place gets no prize, and you need at least 1 influence to win one.
 
 | Players | Recalls until each Tide | First Tide prizes | Second | Third |
 |---|---|---|---|---|

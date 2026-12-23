@@ -16,9 +16,17 @@ function values(s, w) {
   if (s.over) return v;
   const rank = E.ranking(s), prize = C.prizes[s.np][s.tide];
   const live = Math.min(1, left * 1.3), sure = w.sure0 + w.sure1 * f;
+  const claimed = s.P.map(() => 0);
+  if (C.scoring === 'edicts') {                                     // who would claim what if the Tide came now
+    const pool = s.edicts.slice(), next = s.claim ? s.claim.order : rank.slice(0, C.claims[s.np]).filter(i => s.P[i].inf > 0);
+    next.forEach(i => {
+      let b = -1, bv = -1; pool.forEach((e, k) => { const x = E.EDICT[e].f(s, i); if (x > bv) { bv = x; b = k; } });
+      if (b >= 0) { claimed[i] = s.claim ? bv / Math.max(.01, sure) : bv; pool.splice(b, 1); }
+    });
+  }
   s.P.forEach((p, i) => {
     const pos = rank.indexOf(i);
-    let t = pos < s.np - 1 && p.inf > 0 ? prize[pos] : 0;
+    let t = C.scoring === 'edicts' ? claimed[i] : pos < s.np - 1 && p.inf > 0 ? prize[pos] : 0;
     if (pos === s.np - 1) t -= C.scapegoat;
     v[i] += sure * t + w.inf * Math.min(p.inf, 14) * (s.tide === 2 ? 1 - f : 1);
     v[i] += (p.gold > 12 ? 12 + (p.gold - 12) * .5 : p.gold) * (.33 + (w.gold - .33) * live);
@@ -64,6 +72,7 @@ function ranked(s, w) {
 function blind(s, r) {
   const c = E.clone(s);
   for (let i = c.deck.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [c.deck[i], c.deck[j]] = [c.deck[j], c.deck[i]]; }
+  for (let i = c.edeck.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [c.edeck[i], c.edeck[j]] = [c.edeck[j], c.edeck[i]]; }
   return c;
 }
 

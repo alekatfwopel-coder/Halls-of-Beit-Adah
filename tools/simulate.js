@@ -13,7 +13,7 @@ function run(np, games, levels, opt = {}) {
       T.open[s.tide][0] += op.length; T.open[s.tide][1]++;
       inHand.forEach(w => op.forEach(h => { T.block[s.tide][1]++; if (!E.canPlace(s, p, w, h)) T.block[s.tide][0]++; }));
       // Tightness: with every hall empty, is the turn this player would like most actually legal?
-      if (inHand.length) {
+      if (inHand.length && !s.claim) {
         const dream = E.clone(s); dream.halls.forEach(h => { h.occ = []; });
         let bv = -1e9, b = null;
         for (const x of AI.turnsFrom(dream, [], [])) { const v = AI.score(x.s, p); if (x.seq[0].t === 'place' && v > bv) { bv = v; b = x.seq[0]; } }
@@ -22,7 +22,7 @@ function run(np, games, levels, opt = {}) {
       const seq = AI.choose(s, lv[p], r, opt.ai && opt.ai[p] || {});
       const m = seq[0];
       if (m.t === 'recall') { T.recalls++; if (inHand.length) { T.early++; if (!E.moves(s).some(x => x.t === 'place')) T.forced++; } }
-      else { const id = s.halls[m.h].card; T.visits[id] = (T.visits[id] || 0) + 1; T.w[m.w + id] = (T.w[m.w + id] || 0) + 1; }
+      else if (m.t === 'place') { const id = s.halls[m.h].card; T.visits[id] = (T.visits[id] || 0) + 1; T.w[m.w + id] = (T.w[m.w + id] || 0) + 1; }
       s.ev = [];
       seq.forEach(x => E.apply(s, x));
       for (const e of s.ev) {

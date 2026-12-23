@@ -15,7 +15,7 @@ let run = 0;                        // raised to cancel a waiting computer turn
 let ui = {};                        // what the person is part-way through choosing
 let busy = false;                   // true while a Tide is rolling in, when nobody may act
 let snap = null, canUndo = false, closeModal = null;
-let pref = { np: 3, seats: ['human', 'schemer', 'schemer', 'schemer'], pace: 'normal' };
+let pref = { np: 3, seats: ['human', 'schemer', 'schemer', 'schemer'], pace: 'normal', scoring: 'edicts' };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private window */ } } };
 pref = { ...pref, ...store.get(PREF) };
 
@@ -63,17 +63,19 @@ function menu() {
   app.innerHTML = `<main class="title">${A.poster()}<section class="setup"><h1>Halls of Beit Adah</h1>
     <p>Queen Adah is dying, the sea is climbing the palace steps, and the great houses still want the throne.</p>
     <div class="seg" role="group" aria-label="Number of players">${[2, 3, 4].map(n => `<button data-a="np" data-n="${n}" aria-pressed="${pref.np === n}">${n} players</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Throne scoring">${[['edicts', 'Claim edicts (new)'], ['prizes', 'Fixed prizes']].map(([k, n]) => `<button data-a="scoring" data-k="${k}" aria-pressed="${pref.scoring === k}">${n}</button>`).join('')}</div>
     ${A.HOUSES.slice(0, pref.np).map((h, i) => `<div class="seat">${A.courtier(i, 5)}<b>House ${h.name}<small>${h.line}</small></b><select id="seat${i}" data-seat="${i}" aria-label="Who plays House ${h.name}">${Object.entries(LEVEL).map(([k, v]) => `<option value="${k}"${pref.seats[i] === k ? ' selected' : ''}>${v}</option>`).join('')}</select></div>`).join('')}
     <div class="go"><button class="btn" data-a="start">Start a game</button>${saved ? '<button class="btn alt" data-a="resume">Continue last game</button>' : ''}<button class="btn alt" data-a="rules">How to play</button></div></section></main>`;
 }
 function start() {
   const np = pref.np, order = Array.from({ length: np }, (_, i) => i), off = Math.floor(Math.random() * np);
-  G = { s: E.newGame(np), seats: order.map(i => { const h = (i + off) % np; return { house: h, kind: pref.seats[h] }; }), tally: order.map(() => ({})), log: [] };
+  G = { s: E.newGame(np, null, { ...C, scoring: pref.scoring }), seats: order.map(i => { const h = (i + off) % np; return { house: h, kind: pref.seats[h] }; }), tally: order.map(() => ({})), log: [] };
   G.log.push(`<p class="big">House ${house(0).name} goes first.</p>`);
   go();
 }
-function go() { ui = {}; busy = false; snap = null; canUndo = false; modal.innerHTML = ''; save(); draw(); if (G.s.over) return finale(); loop(); }
-function save() { if (G && !G.s.pending) store.set(KEY, { s: G.s, seats: G.seats, tally: G.tally, log: G.log.slice(-60) }); }
+function go() { const o = G.s; o.edicts = o.edicts || []; o.edeck = o.edeck || []; o.claim = o.claim || null;                  // games saved before edicts existed
+   ui = {}; busy = false; snap = null; canUndo = false; modal.innerHTML = ''; save(); draw(); if (G.s.over) return finale(); loop(); }
+function save() { if (G && !G.s.pending) store.set(KEY, { s: G.s, seats: G.seats, tally: G.tally, log: G.log.slice(-60), tideEv: G.tideEv }); }
 const copy = g => JSON.parse(JSON.stringify(g));
 
 /* ---------- drawing the table ---------- */
@@ -122,9 +124,18 @@ function panel(p) {
     <div class="res"><b title="Gold">${I('gold', 'gold')}${P.gold}</b><b title="Blades">${I('blade', 'blades')}${P.blades}</b><b title="Influence">${I('inf', 'influence')}${P.inf}</b>
     <span class="men">${[5, 4, 3, 2].map(w => { const l = P.loc[w - 2]; return l === E.HAND ? `<i title="${A.RANK[w]} in hand">${w}</i>` : l === E.CRYPT ? `<i class="dead" title="${A.RANK[w]} in the Crypt">${w}${I('skull', w + ' in the Crypt')}</i>` : `<i class="out" title="${A.RANK[w]} in ${title(G.s.halls[l])}">${w}</i>`; }).join('')}</span></div></section>`;
 }
+const useEdicts = () => G.s.C.scoring === 'edicts';
 function throne() {
-  const s = G.s, r = E.ranking(s), top = Math.max(1, ...s.P.map(p => p.inf)), pz = C.prizes[s.np][s.tide];
-  return `<section class="court2"><h3>Race for the throne <span>${I('inf')}</span></h3><ol>${r.map((p, i) => { const last = i === s.np - 1, v = last ? -C.scapegoat : s.P[p].inf ? pz[i] : 0; return `<li title="${last ? 'The scapegoat' : ORD[i] + ' place'} at the next Tide">${dot(p)}${I('inf', 'influence')}${s.P[p].inf}<span class="bar"><i style="width:${100 * s.P[p].inf / top}%"></i></span><span>${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} ${I('glory', 'glory')}</span></li>`; }).join('')}</ol></section>`;
+  const s = G.s, r = s.claim ? s.claim.rank : E.ranking(s), top = Math.max(1, ...s.P.map(p => p.inf)), pz = C.prizes[s.np][s.tide], ed = useEdicts();
+  return `<section class="court2"><h3>Race for the throne <span>${I('inf')}</span></h3><ol>${r.map((p, i) => {
+    const last = i === s.np - 1, has = s.P[p].inf > 0, blame = `−${C.scapegoat} ${I('glory', 'glory')}`;
+    const pick = ed && has && i < C.claims[s.np] ? ['1st', '2nd', '3rd'][i] + ' pick' : '', fixed = !ed && !last ? `+${has ? pz[i] : 0} ${I('glory', 'glory')}` : '';
+    return `<li title="At the next Tide">${dot(p)}${I('inf', 'influence')}${s.P[p].inf}<span class="bar"><i style="width:${100 * s.P[p].inf / top}%"></i></span><span>${pick || fixed}${last ? ' ' + blame : ''}${!pick && !fixed && !last ? 'no pick' : ''}</span></li>`;
+  }).join('')}</ol></section>`;
+}
+function edictRow() {
+  const s = G.s; if (!useEdicts() || s.over) return '';
+  return `<section class="edicts" aria-label="Edicts to claim at the next Tide"><b>Edicts</b>${s.edicts.map(e => { const d = E.EDICT[e]; return `<div><h3>${d.name}</h3><p>${d.text}</p><span class="worth">${s.P.map((_, p) => `<i style="background:${house(p).c};color:${house(p).ink}" title="Worth ${d.f(s, p)} to ${house(p).name} right now">${emb(p, 14)}${d.f(s, p)}</i>`).join('')}</span></div>`; }).join('')}</section>`;
 }
 function draw() {
   const s = G.s, mv = legal(), len = E.clockLen(s), focus = document.activeElement && document.activeElement.id;
@@ -136,7 +147,7 @@ function draw() {
   <div class="top"><h1>Halls of Beit Adah</h1><div class="clock" title="The water clock moves 1 space whenever anyone recalls"><b>${s.over ? 'The palace is gone' : `The ${ORD[s.tide]} Tide in ${len - s.clock}`}</b>${Array.from({ length: len }, (_, i) => `<i class="${i < s.clock ? 'on' : ''} ${i === len - 1 ? 'last' : ''}"></i>`).join('')}</div>
     <div class="menu"><button data-a="rules">Rules</button><select id="pace" aria-label="Speed of computer turns">${Object.keys(PACE).map(k => `<option value="${k}"${pref.pace === k ? ' selected' : ''}>${k[0].toUpperCase() + k.slice(1)}</option>`).join('')}</select><button data-a="menu">Menu</button></div></div>
   <div class="board ${ui.sel || ui.card ? 'dimmed' : ''}" style="--sea:${sea}%">${A.sky(s.tide)}<div class="sea"></div>
-    <div class="row court">${s.halls.slice(0, 4).map((_, i) => tile(i, mv)).join('')}</div>
+    ${edictRow()}<div class="row court">${s.halls.slice(0, 4).map((_, i) => tile(i, mv)).join('')}</div>
     <div class="row stairs" style="--n:${plots.length}">${plots.map(i => { const h = s.halls[i], lab = h.terrace !== seen; seen = h.terrace; return `<div class="step ${h.drowned ? 'under' : ''}" style="--d:${TERR_PLACE(h.terrace)}">${lab ? `<span class="terr">${TERRACE[h.terrace]}</span>` : ''}${tile(i, mv)}</div>`; }).join('')}</div>
     <div class="supply"><b>For sale</b>${s.market.map(c => card(c, mv)).join('') || 'Every hall has been built.'}</div></div>
   <aside class="side">${s.P.map((_, p) => panel(p)).join('')}${throne()}<div class="log" tabindex="0" aria-label="What has happened">${G.log.slice(-60).join('')}</div></aside>
@@ -151,6 +162,10 @@ function dock(mv) {
   const s = G.s, p = s.turn, P = s.P[p];
   if (s.over) return `<div class="say"><h2>House ${house(E.standings(s)[0]).name} outlives the flood</h2></div><div class="side-btns"><button class="btn" data-a="finale">Final scores</button><button class="btn alt" data-a="menu">New game</button></div>`;
   if (busy) return `<div class="say"><h2>The sea is rising</h2><p>${G.last || ''}</p></div>`;
+  if (s.claim) {
+    const h = human(p) ? `House ${house(p).name}, claim an edict` : `House ${house(p).name} is choosing an edict`;
+    return `<div class="say"><h2>${h}</h2>${human(p) ? `<p>The Tide is here. Take the edict that pays you best, or the one a rival needs.</p><div class="opts">${s.edicts.map(e => `<button class="opt" data-a="claim" data-e="${e}">${E.EDICT[e].name} <span>+${E.EDICT[e].f(s, p)} ${I('glory', 'glory')}</span></button>`).join('')}</div>` : `<p>${G.last || ''}</p>`}</div><div class="side-btns">${undoBtn()}</div>`;
+  }
   if (!human(p)) return `${pc(p, 5).replace('class="pc ', 'style="width:66px;height:84px;flex:none" class="pc ')}<div class="say"><h2>House ${house(p).name} is scheming</h2><p>${G.last || ''}</p></div><div class="side-btns">${undoBtn()}</div>`;
   if (s.pending) return pendingDock(mv);
   const recall = mv.filter(m => m.t === 'recall'), places = mv.filter(m => m.t === 'place'), dead = P.loc.map((l, k) => l === E.CRYPT ? k + 2 : 0).filter(Boolean);
@@ -198,18 +213,19 @@ function target(o, x) {
 
 /* ---------- telling the story of a turn ---------- */
 function describe(p, evs) {
-  const out = [], got = {}, stop = evs.findIndex(e => e.t === 'tide'), L = stop < 0 ? evs : evs.slice(0, stop);
+  const out = [], got = {}, stop = evs.findIndex(e => e.t === 'tide' || e.t === 'settle'), L = stop < 0 ? evs : evs.slice(0, stop);
   L.forEach((e, i) => {
     if (e.t === 'place') out.push(`sends the ${A.RANK[e.w]} (${e.w}) to ${title(G.s.halls[e.h].card ? G.s.halls[e.h] : { card: 'x' }) || ''}`);
     if (e.t === 'kill') out.push(`kills ${nm(e.victim)}'s ${A.RANK[e.w]} (${e.w})`);
     if (e.t === 'build') out.push(`builds ${E.CARD[e.card].name}`);
     if (e.t === 'raze') out.push(`tears down ${e.owner === e.p ? 'its own' : nm(e.owner) + "'s"} ${E.CARD[e.card].name}`);
     if (e.t === 'recall') out.push(`recalls everyone${e.pay.length ? `, paying ransom for ${e.pay.map(w => A.RANK[w]).join(' and ')}` : ''}`);
+    if (e.t === 'claim') out.push(`claims ${E.EDICT[e.e].name}`);
     if (e.t === 'raise') out.push(`takes back the ${A.RANK[e.w]}`);
     if (e.t === 'clock' && e.p !== undefined) out.push('pushes the water clock');
     if (e.t === 'gain') {
       if (e.why === 'tithe') out.push(`${nm(e.p)} collects ${e.n} ${plural(e.n, e.kind)} in tithe`);
-      else if (e.why === 'robbed' || e.why === 'slander') out.push(`${nm(e.p)} loses ${-e.n} ${plural(-e.n, e.kind)}`);
+      else if (e.why === 'robbed' || e.why === 'slander') out.push(`makes ${nm(e.p)} lose ${-e.n} ${plural(-e.n, e.kind)}`);
       else if (e.p === p && e.why !== 'kill') got[e.kind] = (got[e.kind] || 0) + e.n;
     }
   });
@@ -228,6 +244,7 @@ function step(p, seq) {
   if (human(p)) G.since = []; else (G.since = G.since || []).push(line);
   G.last = line; G.log.push(`<p>${line}</p>`); $('#live').textContent = line.replace(/<[^>]+>/g, '');
   if (evs.some(e => e.t === 'tide')) G.log.push(`<p class="big">The ${ORD[evs.find(e => e.t === 'tide').n]} Tide</p>`);
+  if (G.tideEv) G.tideEv = G.tideEv.concat(evs); else if (evs.some(e => e.t === 'tide')) G.tideEv = evs.slice(evs.findIndex(e => e.t === 'tide'));
   ui = {}; draw(); show(evs, src);
   return evs;
 }
@@ -241,7 +258,7 @@ function show(evs, src) {
     floats.append(c); el.style.visibility = 'hidden';
     c.animate([{ transform: `translate(${a.left + a.width / 2 - b.left - b.width / 2}px,${a.top + a.height / 2 - b.top - b.height / 2}px) scale(1.500)` }, { transform: 'scale(1.350)', offset: .8 }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' }).finished.finally(() => { c.remove(); el.style.visibility = ''; });
   }
-  const n = {}, cut = evs.findIndex(e => e.t === 'tide');
+  const n = {}, cut = evs.findIndex(e => e.t === 'tide' || e.t === 'settle');
   evs.slice(0, cut < 0 ? undefined : cut).forEach(e => {
     if (e.t !== 'gain') return;
     const r = $(`#pl${e.p}`).getBoundingClientRect(), k = n[e.p] = (n[e.p] || 0) + 1, f = document.createElement('span');
@@ -264,20 +281,21 @@ async function loop() {
   }
 }
 async function after(evs, me) {
-  if (!evs.some(e => e.t === 'tide')) return true;
+  if (!G.tideEv || G.s.claim) return true;                       // no Tide, or houses are still claiming edicts
   busy = true; draw();
   await wait(calm ? 0 : 900); if (me !== run) return false;
   busy = false; draw();
-  if (G.s.over) { finale(evs); return false; }
-  await tideBox(evs);
+  if (G.s.over) { G.tideEv = null; finale(evs); return false; }
+  const all = G.tideEv; G.tideEv = null; save();
+  await tideBox(all);
   return me === run;
 }
 async function act(m) {
   const s = G.s, p = s.turn;
-  if (!s.pending) { snap = copy({ s, seats: G.seats, tally: G.tally, log: G.log, last: G.last, since: G.since }); }
+  if (!s.pending) { snap = copy({ s, seats: G.seats, tally: G.tally, log: G.log, tideEv: G.tideEv, last: G.last, since: G.since }); }
   canUndo = true;
   const evs = step(p, [m]);
-  if (evs.some(e => e.t === 'build') && snap.s.deck.length !== G.s.deck.length) { canUndo = false; draw(); }   // a new hall was revealed
+  if (snap.s.deck.length !== G.s.deck.length || snap.s.edeck.length !== G.s.edeck.length) { canUndo = false; draw(); }   // something new was revealed
   if (G.s.pending) return;
   save();
   const me = ++run;
@@ -300,14 +318,14 @@ function tideRows(evs) {
 }
 const wave = '<svg class="wave" viewBox="0 0 600 34" preserveAspectRatio="none" aria-hidden="true"><path d="M0 14c50-18 90 10 150 0s90-14 150 0 100 10 150 0 100-12 150 0v20H0z" fill="#1593a0" stroke="#d7fff2" stroke-width="4"/></svg>';
 function tideBox(evs) {
-  const t = evs.find(e => e.t === 'tide').n, lost = evs.filter(e => e.t === 'drown' && e.card), dead = G.s.P.flatMap((P, p) => P.loc.map((l, k) => l === E.CRYPT ? `${nm(p)}'s ${A.RANK[k + 2]}` : '').filter(Boolean));
-  const win = evs.find(e => e.t === 'gain' && e.why === 'throne0');
-  return box(`The ${ORD[t]} Tide`, `${wave}<p>${win ? `${nm(win.p)} had the most influence, takes the best prize and starts again from 0.` : 'Nobody held any influence at court.'} The earlier dead walk out of the Crypt.</p>${tideRows(evs)}
+  const c1 = evs.find(e => e.t === 'claim'), win = c1 || evs.find(e => e.t === 'gain' && e.why === 'throne0'), t = evs.find(e => e.t === 'tide').n, lost = evs.filter(e => e.t === 'drown' && e.card), dead = G.s.P.flatMap((P, p) => P.loc.map((l, k) => l === E.CRYPT ? `${nm(p)}'s ${A.RANK[k + 2]}` : '').filter(Boolean));
+  
+  return box(`The ${ORD[t]} Tide`, `${wave}<p>${win ? `${nm(win.p)} had the most influence, won the throne and starts again from 0 influence.` : 'Nobody held any influence at court.'} ${evs.filter(e => e.t === 'claim').map(e => { const g = evs[evs.indexOf(e) + 1]; return `${nm(e.p)} claimed ${E.EDICT[e.e].name} for ${g && g.t === 'gain' && g.why.startsWith('throne') ? g.n : 0}.`; }).join(' ')} The earlier dead walk out of the Crypt.</p>${tideRows(evs)}
     <h3>The ${TERRACE[t].toLowerCase()} is under water</h3><p>${lost.length ? `Lost: ${lost.map(e => `${E.CARD[e.card].name} (${nm(e.owner)})`).join(', ')}.` : 'Nothing had been built there.'} ${dead.length ? `Drowned and now in the Crypt: ${dead.join(', ')}.` : 'Nobody was caught inside.'}</p>
     <p>The next Tide comes after ${E.clockLen(G.s)} recalls.</p>`, 620, 'Carry on');
 }
 function finale(evs) {
-  const s = G.s, r = E.standings(s), rows = [['throne', 'Throne prizes'], ['hall', 'Hall actions'], ['steal', 'Stolen glory'], ['standing', 'Standing halls'], ['tithe', 'Tithes'], ['kill', 'Killings'], ['hoard', 'Hoard'], ['scapegoat', 'Scapegoat'], ['robbed', 'Glory stolen from you']];
+  const s = G.s, r = E.standings(s), rows = [['throne', useEdicts() ? 'Edicts' : 'Throne prizes'], ['hall', 'Hall actions'], ['steal', 'Stolen glory'], ['standing', 'Standing halls'], ['tithe', 'Tithes'], ['kill', 'Killings'], ['hoard', 'Hoard'], ['scapegoat', 'Scapegoat'], ['robbed', 'Glory stolen from you']];
   store.set(KEY, null);
   box('The palace is gone', `<div class="big1">${pc(r[0], 5)}<div><h2>House ${house(r[0]).name} wins</h2><p>${s.P[r[0]].glory} glory. ${s.P[r[0]].glory === s.P[r[1]].glory ? 'The tie went to the house with more influence.' : `House ${house(r[1]).name} finished ${s.P[r[0]].glory - s.P[r[1]].glory} behind.`} Theirs is the name the survivors will carry over the water.</p></div></div>
     <table><tr><th>Glory from</th>${r.map(p => `<th class="n">${who(p)}</th>`).join('')}</tr>${rows.filter(([k]) => r.some(p => G.tally[p][k])).map(([k, n]) => `<tr><td>${n}</td>${r.map(p => `<td class="n">${String(G.tally[p][k] || 0).replace('-', '−')}</td>`).join('')}</tr>`).join('')}<tr><td><b>Total</b></td>${r.map(p => `<td class="n" style="font-size:22px">${s.P[p].glory}</td>`).join('')}</tr></table>
@@ -331,7 +349,7 @@ function rules() {
   <h3>Murder</h3><p>As you send a courtier, you may pay ${C.killCost} blades to kill the weakest rival in that hall first. You gain ${C.killGlory} glory. You still have to be weaker than whoever is left. The victim goes to the Crypt ${I('skull')}. When its owner recalls, it only comes back for a ransom of ${C.ransom} gold. Otherwise it waits for the next Tide.</p>
   <h3>Building halls</h3><p>The Masons' Court lets you buy one of the three halls for sale and put it on a plot. Your courtier takes strength minus 1 off the price. Middle plots cost ${C.terraceCost[1]} more gold and high plots ${C.terraceCost[2]} more.</p><p>Everyone can use your hall. You gain its tithe when a rival enters, and its glory at every Tide it is still standing.</p><p>There are only ${[2, 3, 4].map(n => C.plots[n].reduce((a, b) => a + b)).join(', ').replace(/, (\d)$/, ' or $1')} plots with 2, 3 or 4 players. You can build on top of any hall. Tearing down a rival's costs ${C.razeCost} blades too, and anyone inside goes to the Crypt.</p>
   <h3>The Tide</h3><p>When the water clock fills, the turn ends and the sea rises. In order:</p>
-  <p><b>1. The throne.</b> Houses are ranked by influence. On a tie, whoever's influence changed most recently is ahead. Houses that have not moved yet rank in turn order. Prizes grow with each Tide. Last place gets no prize and loses ${C.scapegoat} glory as the scapegoat.</p>
+  <p><b>1. The throne.</b> Houses are ranked by influence. On a tie, whoever's influence changed most recently is ahead. Houses that have not moved yet rank in turn order. Last place loses ${C.scapegoat} glory as the scapegoat. What the others win depends on the scoring you chose:</p><p><b>Edicts.</b> Three edicts lie face up (four with 4 players). In throne order, each house with any influence claims a different one and scores it straight away. The first two houses claim, or three with 4 players. Claimed edicts are gone, and new ones are turned up after the Tide. The coloured numbers on each edict show what it is worth to every house right now.</p><div class="key" style="grid-template-columns:auto 1fr">${E.EDICTS.map(e => `<b>${e.name}</b><span>${e.text}</span>`).join('')}</div><p><b>Fixed prizes.</b> Houses gain the glory below. Last place gets no prize.</p>
   <table><tr><th>Glory prizes</th><th class="n">First Tide</th><th class="n">Second</th><th class="n">Third</th></tr>${[2, 3, 4].map(n => `<tr><td>${n} players (1st${n > 2 ? ', 2nd' : ''}${n > 3 ? ', 3rd' : ''})</td>${pz[n].map(x => `<td class="n">${x.join(', ')}</td>`).join('')}</tr>`).join('')}</table>
   <p><b>2. Halls score.</b> Owners gain glory for every hall still standing.</p><p><b>3. The winner is spent.</b> First place drops to 0 influence. Everyone else keeps theirs.</p><p><b>4. The Crypt opens.</b> The dead return to their owners' hands.</p><p><b>5. The sea takes a terrace.</b> The low terrace goes first, then the middle. Its halls and plots are gone, and anyone inside goes to the Crypt. Everyone else stays where they are.</p>
   <p>The clock runs for ${[2, 3, 4].map(n => `${c[n].join(', then ')} recalls with ${n} players`).join('; ')}.</p>
@@ -356,6 +374,8 @@ function tapHall(i) {
 }
 const DO = {
   np(d) { pref.np = +d.n; store.set(PREF, pref); menu(); },
+  scoring(d) { pref.scoring = d.k; store.set(PREF, pref); menu(); },
+  claim(d) { act({ t: 'claim', e: d.e }); },
   start, again: start, menu() { if (closeModal) closeModal(); menu(); }, rules,
   resume() { const g = store.get(KEY); if (g) { G = g; go(); } },
   shut() { if (closeModal) closeModal(); },

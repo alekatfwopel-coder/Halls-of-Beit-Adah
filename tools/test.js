@@ -3,7 +3,7 @@ const assert = require('assert'), E = require('../game/engine.js');
 let n = 0; const t = (name, f) => { f(); n++; console.log('ok  ' + name); };
 const put = (s, p, w, h) => { s.halls[h].occ.push({ p, w }); s.P[p].loc[w - 2] = h; };
 const own = (s, i, card, p) => { s.halls[i].card = card; s.halls[i].owner = p; };
-const G = (np = 3) => { const s = E.newGame(np, 1); s.ev = []; return s; };
+const G = (np = 3, cfg) => { const s = E.newGame(np, 1, cfg); s.ev = []; return s; };
 
 t('treasury pays strength minus 1', () => { const s = G(); E.apply(s, { t: 'place', w: 5, h: 0 }); assert.equal(s.P[0].gold, 7); assert.equal(s.turn, 1); });
 t('a courtier must be weaker than everyone inside', () => { const s = G(); put(s, 1, 4, 0); assert(!E.canPlace(s, 0, 5, 0)); assert(!E.canPlace(s, 0, 4, 0)); assert(E.canPlace(s, 0, 3, 0)); });
@@ -26,18 +26,27 @@ t('building: discount, terrace price, razing', () => {
   assert.equal(s.P[0].gold, 6); assert.equal(s.P[0].blades, 0); assert.equal(s.halls[7].owner, 0); assert.equal(s.P[2].loc[3], E.CRYPT); assert.equal(s.market.length, 3);
 });
 t('pit of knives splits 5 as 2 + 2 + 1', () => { const s = G(); E.apply(s, { t: 'place', w: 5, h: 2 }); ['0', '0'].forEach(() => E.apply(s, { t: 'opt', i: 0 })); E.apply(s, { t: 'opt', i: 1, x: 1 }); assert.equal(s.P[0].blades, 3); assert.equal(s.P[0].gold, 4); assert.equal(s.turn, 1); });
-t('the first Tide', () => {
-  const s = G(); s.clock = 6; put(s, 0, 5, 0); put(s, 1, 4, 4); own(s, 4, 'altar', 2); own(s, 5, 'coins', 1); s.P[2].loc[0] = E.CRYPT;
+t('the first Tide with fixed prizes', () => {
+  const s = G(3, { ...E.CONFIG, scoring: 'prizes' }); s.clock = 6; put(s, 0, 5, 0); put(s, 1, 4, 4); own(s, 4, 'altar', 2); own(s, 5, 'coins', 1); s.P[2].loc[0] = E.CRYPT;
   [5, 3, 0].forEach((v, i) => { s.P[i].inf = v; s.P[i].glory = 4; });
   E.apply(s, { t: 'recall', pay: [] });
   assert.deepEqual(s.P.map(p => p.glory), [9, 8, 4]);          // +5 | +3 and a hall +1 | scapegoat -2 and a hall +2
   assert.deepEqual(s.P.map(p => p.inf), [0, 3, 0]);
   assert.equal(s.P[2].loc[0], E.HAND); assert.equal(s.P[1].loc[2], E.CRYPT); assert(s.halls[4].drowned); assert(!s.halls[5].drowned); assert.equal(s.tide, 1); assert.equal(s.clock, 0);
 });
+t('edicts are claimed in throne order, before anyone resets, and the turn order survives', () => {
+  const s = G(); s.edicts = ['miser', 'crowd', 'armoury']; s.edeck = ['reserve', 'host', 'mourner']; s.clock = 6; put(s, 0, 5, 0); put(s, 1, 4, 0); put(s, 2, 3, 0);
+  [1, 5, 3].forEach((v, i) => { s.P[i].inf = v; s.P[i].gold = 6; s.P[i].glory = 4; });
+  E.apply(s, { t: 'recall', pay: [] });
+  assert.equal(s.turn, 1); assert.equal(E.moves(s).length, 3); assert.equal(s.tide, 0);
+  E.apply(s, { t: 'claim', e: 'miser' }); assert.equal(s.P[1].glory, 10); assert.equal(s.turn, 2); assert(!s.edicts.includes('miser'));
+  E.apply(s, { t: 'claim', e: 'crowd' }); assert.equal(s.P[2].glory, 7);
+  assert.equal(s.P[0].glory, 2); assert.equal(s.P[1].inf, 0); assert.equal(s.P[2].inf, 3); assert.equal(s.tide, 1); assert.equal(s.turn, 1); assert.deepEqual(s.edicts, ['armoury', 'reserve', 'host']);
+});
 t('ties at court go to the latest mover', () => { const s = G(); s.P[0].inf = 3; s.P[0].infAt = 1; s.P[1].inf = 3; s.P[1].infAt = 2; assert.equal(E.ranking(s)[0], 1); });
 t('3,000 random games finish and never break the board', () => {
   for (let g = 0; g < 3000; g++) {
-    const np = 2 + g % 3, r = E.rng(g), s = E.newGame(np, g);
+    const np = 2 + g % 3, r = E.rng(g), s = E.newGame(np, g, { ...E.CONFIG, scoring: g % 2 ? 'edicts' : 'prizes' });
     while (!s.over) {
       const m = E.moves(s); assert(m.length, 'stuck'); E.apply(s, m[Math.floor(r() * m.length)]); assert(s.turns < 3000);
       s.halls.forEach((h, i) => { h.occ.forEach((o, k) => { assert(!k || o.w < h.occ[k - 1].w); assert.equal(s.P[o.p].loc[o.w - 2], i); }); assert(!h.drowned || !h.occ.length); });

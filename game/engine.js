@@ -21,6 +21,10 @@ const CONFIG = {
   ransom: 2,
   prizes: { 2: [[4], [5], [7]], 3: [[5, 3], [7, 4], [10, 6]], 4: [[5, 3, 1], [7, 4, 2], [10, 6, 3]] },   // throne prizes per tide
   scapegoat: 2,
+  scoring: 'edicts',                                     // 'edicts', or 'prizes' for the fixed throne prizes
+  edictsShown: { 2: 3, 3: 3, 4: 4 },
+  claims: { 2: 2, 3: 2, 4: 3 },                          // how many houses claim an edict at each Tide
+  spent: 'zero',                                         // what winning costs: 'zero' or 'half'
   leftoverPerGlory: 3
 };
 
@@ -76,6 +80,21 @@ const CARDS = [
     { pts: 1, max: 1, eff: 'glory', n: 1 },
     { pts: 2, max: 1, eff: 'blade', n: 1 } ] }
 ];
+/* Edicts: what the dying queen will reward. At a Tide each house except the last claims one, in throne order. */
+const inHalls = (s, p) => s.P[p].loc.filter(l => l >= 0).length;
+const EDICTS = [
+  { id: 'builder', name: 'The Builder', text: '4 glory for each hall you own', f: (s, p) => 4 * s.halls.filter(h => h.owner === p && open(h)).length },
+  { id: 'butcher', name: 'The Butcher', text: '2 glory for each courtier you have killed this game', f: (s, p) => 2 * s.P[p].kills },
+  { id: 'miser', name: 'The Miser', text: '1 glory for each gold you hold, up to 8', f: (s, p) => Math.min(8, s.P[p].gold) },
+  { id: 'armoury', name: 'The Armoury', text: '2 glory for each blade you hold, up to 6', f: (s, p) => Math.min(6, 2 * s.P[p].blades) },
+  { id: 'crowd', name: 'The Crowd', text: '3 glory for each courtier you have in the halls', f: (s, p) => 3 * inHalls(s, p) },
+  { id: 'reserve', name: 'The Reserve', text: '2 glory for each courtier in your hand', f: (s, p) => 2 * s.P[p].loc.filter(l => l === HAND).length },
+  { id: 'doorkeeper', name: 'The Doorkeeper', text: '4 glory for each hall where your courtier is the weakest', f: (s, p) => 4 * s.halls.filter(h => h.occ.length && weakest(h).p === p).length },
+  { id: 'host', name: 'The Host', text: '5 glory for each rival courtier in your halls', f: (s, p) => 5 * s.halls.reduce((a, h) => a + (h.owner === p ? h.occ.filter(o => o.p !== p).length : 0), 0) },
+  { id: 'mourner', name: 'The Mourner', text: '3 glory for each rival courtier in the Crypt', f: (s, p) => 3 * s.P.reduce((a, q, i) => a + (i === p ? 0 : q.loc.filter(l => l === CRYPT).length), 0) },
+  { id: 'insider', name: 'The Insider', text: '4 glory for each Inner Court hall you have a courtier in', f: (s, p) => 4 * s.halls.filter(h => h.base && h.occ.some(o => o.p === p)).length }
+];
+const EDICT = {}; EDICTS.forEach(e => EDICT[e.id] = e);
 const CARD = {}; CARDS.forEach(c => CARD[c.id] = c);
 
 function optText(o) {
@@ -109,8 +128,9 @@ function newGame(np, seed, cfg) {
     np, tide: 0, clock: 0, turn: 0, stamp: 0, over: false, pending: null, turns: 0, first: 0,
     halls, market: deck.splice(0, C.market), deck,
     P: Array.from({ length: np }, (_, i) => ({ gold: C.startGold[np][i], blades: C.startBlades, glory: 0, inf: 0, infAt: 0, loc: [-1, -1, -1, -1], kills: 0 })),
-    ev: null, C
+    edicts: [], edeck: [], claim: null, ev: null, C
   };
+  if (C.scoring === 'edicts') { s.edeck = shuffle(EDICTS.map(e => e.id), r); s.edicts = s.edeck.splice(0, C.edictsShown[np]); }
   return s;
 }
 /* loc: -1 in hand, -2 in the crypt, otherwise the index of the hall */
@@ -123,6 +143,7 @@ function clone(s) {
     halls: s.halls.map(h => ({ card: h.card, base: h.base, owner: h.owner, terrace: h.terrace, drowned: h.drowned, occ: h.occ.slice() })),
     market: s.market.slice(), deck: s.deck.slice(),
     P: s.P.map(p => ({ gold: p.gold, blades: p.blades, glory: p.glory, inf: p.inf, infAt: p.infAt, loc: p.loc.slice(), kills: p.kills })),
+    edicts: s.edicts.slice(), edeck: s.edeck.slice(), claim: s.claim ? { order: s.claim.order.slice(), rank: s.claim.rank.slice(), after: s.claim.after } : null,
     ev: null, C: s.C
   };
 }
@@ -199,6 +220,7 @@ function optMoves(s, ordered) {
 /* All legal steps from here. `ordered` trims permutations for the computer players. */
 function moves(s, ordered) {
   if (s.over) return [];
+  if (s.claim) return s.edicts.map(e => ({ t: 'claim', e }));
   if (s.pending) return (s.pending.build ? buildMoves(s) : optMoves(s, ordered)).concat({ t: 'done' });
   const p = s.turn, out = [];
   for (let k = 0; k < 4; k++) {
@@ -282,6 +304,13 @@ function apply(s, m) {
     if (moves(s).length === 1) return endTurn(s);
     return s;
   }
+  if (m.t === 'claim') {
+    s.edicts.splice(s.edicts.indexOf(m.e), 1);
+    say(s, { t: 'claim', p: me, e: m.e });
+    gain(s, me, 'glory', EDICT[m.e].f(s, me), 'throne' + s.claim.rank.indexOf(me));
+    s.claim.order.shift();
+    return nextClaim(s);
+  }
   if (m.t === 'done') return endTurn(s);
   throw new Error('Unknown move ' + JSON.stringify(m));
 }
@@ -289,7 +318,7 @@ function apply(s, m) {
 function endTurn(s) {
   s.pending = null; s.turns++;
   while (s.market.length < s.C.market && s.deck.length) s.market.push(s.deck.shift());
-  if (s.clock >= clockLen(s)) tide(s);
+  if (s.clock >= clockLen(s)) { tide(s); if (s.claim) return s; }
   if (!s.over) s.turn = (s.turn + 1) % s.np;
   return s;
 }
@@ -297,14 +326,31 @@ function endTurn(s) {
 function tide(s) {
   const t = s.tide;
   say(s, { t: 'tide', n: t });
-  // 1. The Reckoning: throne prizes, then the winner starts again and the last-placed player takes the blame
-  const rank = ranking(s), prize = s.C.prizes[s.np][t], last = rank[s.np - 1];
+  // 1. The Reckoning: claims or prizes in throne order. Last place takes the blame instead.
+  const rank = ranking(s);
+  if (s.C.scoring === 'edicts') {
+    s.claim = { order: rank.slice(0, s.C.claims[s.np]).filter(p => s.P[p].inf > 0), rank, after: (s.turn + 1) % s.np };
+    return nextClaim(s);
+  }
+  const prize = s.C.prizes[s.np][t];
   rank.forEach((p, i) => { if (i < s.np - 1 && s.P[p].inf > 0) gain(s, p, 'glory', prize[i], 'throne' + i); });
-  gain(s, last, 'glory', -s.C.scapegoat, 'scapegoat');
+  settle(s, rank);
+}
+function nextClaim(s) {
+  if (s.claim.order.length) { s.turn = s.claim.order[0]; return s; }
+  const { rank, after } = s.claim; s.claim = null;
+  settle(s, rank);
+  if (!s.over) { while (s.edicts.length < s.C.edictsShown[s.np] && s.edeck.length) s.edicts.push(s.edeck.shift()); s.turn = after; }
+  return s;
+}
+function settle(s, rank) {
+  const t = s.tide;
+  say(s, { t: 'settle' });
+  gain(s, rank[s.np - 1], 'glory', -s.C.scapegoat, 'scapegoat');
   // 2. Standing halls score
   s.halls.forEach(h => { if (h.owner >= 0 && open(h)) gain(s, h.owner, 'glory', CARD[h.card].glory, 'standing'); });
   if (t === 2) return finish(s);
-  s.P[rank[0]].inf = 0;
+  if (s.C.spent === 'half') s.P.forEach(p => { p.inf >>= 1; }); else s.P[rank[0]].inf = 0;
   // 3. The Crypt opens
   s.P.forEach(p => p.loc.forEach((l, k) => { if (l === CRYPT) p.loc[k] = HAND; }));
   // 4. The lowest terrace drowns with everyone in it
@@ -325,6 +371,6 @@ function finish(s) {
 /* Final order. Ties go to more influence. */
 const standings = s => s.P.map((_, i) => i).sort((a, b) => s.P[b].glory - s.P[a].glory || s.P[b].inf - s.P[a].inf || s.P[b].infAt - s.P[a].infAt);
 
-const api = { STRENGTHS, CONFIG, BASE, CARDS, CARD, HAND, CRYPT, newGame, clone, moves, apply, canPlace, canRecall, buildCost, def, open, weakest, ranking, standings, clockLen, optText, rng };
+const api = { STRENGTHS, CONFIG, BASE, CARDS, CARD, EDICTS, EDICT, HAND, CRYPT, newGame, clone, moves, apply, canPlace, canRecall, buildCost, def, open, weakest, ranking, standings, clockLen, optText, rng };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Beit = api;
 })(typeof self !== 'undefined' ? self : this);

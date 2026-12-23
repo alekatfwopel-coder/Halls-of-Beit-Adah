@@ -95,7 +95,7 @@ At the third Tide, do steps 1 and 2 only. Then every 3 leftover gold and blades,
 | The Black Altar | 6 | 2 | 1 glory | 1 strength: gain 1 gold (once); 2 strength: pay 1 blade, gain 3 glory (up to 2 times). |
 | The Red Arena | 5 | 1 | 1 blade | 2 strength: gain 1 blade (up to 2 times); 1 strength: gain 1 glory (up to 2 times). |
 | Poisoner's Garden | 5 | 1 | 1 blade | 2 strength: steal 1 glory from a rival (up to 2 times); 1 strength: gain 1 gold (once). |
-| Tower of the Fallen Star | 5 | 1 | 1 glory | 1 strength: gain 1 glory (up to 2 times); 3 strength: push the water clock 1 space (once). |
+| The Fallen Star | 5 | 1 | 1 glory | 1 strength: gain 1 glory (up to 2 times); 3 strength: push the water clock 1 space (once). |
 | The Embalmers | 5 | 1 | 1 gold | 1 strength: gain 1 gold (up to 2 times); 2 strength: take back one of your other courtiers (once). |
 | Executioner's Yard | 5 | 1 | 1 blade | 1 strength: gain 1 gold (up to 2 times); 2 strength: kill the weakest courtier in any hall, for free (once). |
 | Oracle of Bones | 6 | 2 | 1 influence | Gain influence equal to strength. |

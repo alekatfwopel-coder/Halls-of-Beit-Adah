@@ -57,7 +57,7 @@ const CARDS = [
   { id: 'poison', name: "Poisoner's Garden", cost: 5, glory: 1, tithe: ['blade', 1], opts: [
     { pts: 2, max: 2, eff: 'stealGlory', n: 1 },
     { pts: 1, max: 1, eff: 'gold', n: 1 } ] },
-  { id: 'star', name: 'Tower of the Fallen Star', cost: 5, glory: 1, tithe: ['glory', 1], opts: [
+  { id: 'star', name: 'The Fallen Star', cost: 5, glory: 1, tithe: ['glory', 1], opts: [
     { pts: 1, max: 2, eff: 'glory', n: 1 },
     { pts: 3, max: 1, eff: 'hasten' } ] },
   { id: 'embalm', name: 'The Embalmers', cost: 5, glory: 1, tithe: ['gold', 1], opts: [

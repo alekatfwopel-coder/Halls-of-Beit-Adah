@@ -16,7 +16,7 @@ const CONFIG = {
   clock: { 2: [5, 4, 4], 3: [7, 6, 5], 4: [9, 8, 7] },   // recalls in each age
   plots: { 2: [1, 1, 1], 3: [1, 2, 1], 4: [2, 2, 1] },   // low, middle, high terrace
   terraceCost: [0, 1, 3],
-  killCost: 2, killGlory: 1,
+  killCost: 3, killGlory: 1,
   razeCost: 2,
   ransom: 2,
   prizes: { 2: [[4], [5], [7]], 3: [[5, 3], [7, 4], [10, 6]], 4: [[5, 3, 1], [7, 4, 2], [10, 6, 3]] },   // throne prizes per tide

@@ -104,7 +104,7 @@ function tile(i, mv) {
     const free = mv.some(m => m.t === 'place' && m.h === i && m.w === ui.sel && !m.kill), k = mv.some(m => m.t === 'place' && m.h === i && m.w === ui.sel && m.kill);
     if (free || k) {
       const d = E.def(h); cls = free ? 'lit' : 'killlit';
-      give = `<span class="give">${!free ? `Kill first: ${C.killCost} ${I('blade', 'blades')}` : d.auto ? `+${ui.sel + d.off} ${I(d.auto, KIND[d.auto])}` : d.build ? `${ui.sel - 1} ${I('gold', 'gold')} off` : `${ui.sel} to spend`}</span>`;
+      give = `<span class="give">${!free ? `Kill first: ${s.C.killCost} ${I('blade', 'blades')}` : d.auto ? `+${ui.sel + d.off} ${I(d.auto, KIND[d.auto])}` : d.build ? `${ui.sel - 1} ${I('gold', 'gold')} off` : `${ui.sel} to spend`}</span>`;
     }
   }
   const own = h.owner >= 0 ? style(h.owner) : '';
@@ -175,7 +175,7 @@ function dock(mv) {
   }
   if (ui.kill) {
     const h = s.halls[ui.kill.h], v = E.weakest(h), free = places.some(m => m.h === ui.kill.h && m.w === ui.sel && !m.kill);
-    return `<div class="say"><h2>Kill ${house(v.p).name}'s ${A.RANK[v.w]} (${v.w})?</h2><p>It costs ${C.killCost} blades and earns ${C.killGlory} glory. The body goes to the Crypt, and your ${A.RANK[ui.sel]} walks into ${title(h)}.</p></div><div class="side-btns"><button class="btn red" data-a="dokill">Kill, then enter</button>${free ? '<button class="btn" data-a="enter">Just enter</button>' : ''}<button class="btn alt" data-a="cancel">Go back</button></div>`;
+    return `<div class="say"><h2>Kill ${house(v.p).name}'s ${A.RANK[v.w]} (${v.w})?</h2><p>It costs ${s.C.killCost} blades and earns ${C.killGlory} glory. The body goes to the Crypt, and your ${A.RANK[ui.sel]} walks into ${title(h)}.</p></div><div class="side-btns"><button class="btn red" data-a="dokill">Kill, then enter</button>${free ? '<button class="btn" data-a="enter">Just enter</button>' : ''}<button class="btn alt" data-a="cancel">Go back</button></div>`;
   }
   const ends = s.clock + 1 >= E.clockLen(s);
   let head = `House ${house(p).name}, it's your turn`, text = 'Pick a courtier to send into a hall, or recall everyone you have out.';

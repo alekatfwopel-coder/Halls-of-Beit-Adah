@@ -34,7 +34,7 @@ You may enter a hall and take nothing, just to block it.
 
 ### Murder
 
-As you send a courtier, you may first pay **2 blades** to kill the weakest courtier in that hall, if it belongs to a rival. Gain **1 glory**. One killing per placement, and you must still be weaker than whoever remains.
+As you send a courtier, you may first pay **3 blades** to kill the weakest courtier in that hall, if it belongs to a rival. Gain **1 glory**. One killing per placement, and you must still be weaker than whoever remains.
 
 The victim goes to the **Crypt**. When its owner recalls, each of their courtiers in the Crypt comes back only for a ransom of **2 gold**. The rest wait for the next Tide.
 

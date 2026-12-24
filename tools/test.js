@@ -9,8 +9,8 @@ t('treasury pays strength minus 1', () => { const s = G(); E.apply(s, { t: 'plac
 t('a courtier must be weaker than everyone inside', () => { const s = G(); put(s, 1, 4, 0); assert(!E.canPlace(s, 0, 5, 0)); assert(!E.canPlace(s, 0, 4, 0)); assert(E.canPlace(s, 0, 3, 0)); });
 t('a 2 locks the hall', () => { const s = G(); put(s, 1, 2, 0); [2, 3, 4, 5].forEach(w => assert(!E.canPlace(s, 0, w, 0))); });
 t('your own courtiers lock you out too', () => { const s = G(); put(s, 0, 3, 0); assert(!E.canPlace(s, 0, 4, 0)); });
-t('a killing costs 2 blades, pays 1 glory, and the next weakest still counts', () => {
-  const s = G(); put(s, 1, 4, 0); put(s, 2, 2, 0); s.P[0].blades = 2;
+t('a killing costs 3 blades, pays 1 glory, and the next weakest still counts', () => {
+  const s = G(); put(s, 1, 4, 0); put(s, 2, 2, 0); s.P[0].blades = 2; assert(!E.canPlace(s, 0, 3, 0, true)); s.P[0].blades = 3;
   assert(!E.canPlace(s, 0, 5, 0, true)); assert(E.canPlace(s, 0, 3, 0, true));
   E.apply(s, { t: 'place', w: 3, h: 0, kill: true });
   assert.equal(s.P[0].blades, 0); assert.equal(s.P[0].glory, 1); assert.equal(s.P[2].loc[0], E.CRYPT);
